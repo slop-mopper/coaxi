@@ -20,6 +20,7 @@ _EXAMPLE_MODULES = {
 	"interleaved": "interleaved",
 	"no_ready": "no_ready",
 	"reset_recovery": "reset_recovery",
+	"lite_registers": "lite_registers",
 }
 
 
@@ -62,7 +63,10 @@ def test_stream_simulation(tmp_path: Path, trust_inertial: str, suite: str, monk
 	}[suite]
 	examples = tests.parent / "examples"
 	test_dir = examples if suite in _EXAMPLE_MODULES else tests
-	hdl_source = examples / "iq_loopback.vhd" if suite == "custom_payload" else tests / "hdl" / "stream_dut.vhd"
+	hdl_source = {
+		"custom_payload": examples / "iq_loopback.vhd",
+		"lite_registers": examples / "lite_registers.vhd",
+	}.get(suite, tests / "hdl" / "stream_dut.vhd")
 	runner = get_runner("nvc")
 	runner.build(
 		sources=[hdl_source],
@@ -84,6 +88,38 @@ def test_stream_simulation(tmp_path: Path, trust_inertial: str, suite: str, monk
 	for result in results:
 		for status in ("failure", "error", "skipped"):
 			assert result.find(status) is None, ElementTree.tostring(result, encoding="unicode")
+
+
+@pytest.mark.parametrize("trust_inertial", ["0", "1"])
+@pytest.mark.parametrize("width", [32, 64])
+def test_lite_simulation(tmp_path: Path, trust_inertial: str, width: int, monkeypatch: pytest.MonkeyPatch) -> None:
+	"""Check master handshakes and lifecycle against an independent VHDL target."""
+	monkeypatch.setenv("COCOTB_TRUST_INERTIAL_WRITES", trust_inertial)
+	monkeypatch.setenv("COCOTB_RESOLVE_X", "ZEROS")
+	tests = Path(__file__).parent.resolve()
+	parameters = {"data_width": width}
+	runner = get_runner("nvc")
+	runner.build(
+		sources=[tests.parent / "examples" / "lite_registers.vhd"],
+		hdl_toplevel="lite_registers",
+		build_args=["--std=2008"],
+		build_dir=tmp_path,
+		parameters=parameters,
+	)
+	results = runner.test(
+		hdl_toplevel="lite_registers",
+		test_module="lite_cases",
+		test_dir=tests,
+		build_dir=tmp_path,
+		parameters=parameters,
+		results_xml=str(tmp_path / "results.xml"),
+	)
+	cases = ElementTree.parse(results).findall(".//testcase")
+	assert cases
+	for case in cases:
+		assert not any(case.find(status) is not None for status in ("failure", "error", "skipped")), (
+			ElementTree.tostring(case, encoding="unicode")
+		)
 
 
 @pytest.mark.parametrize("stall_period", ["0", "4"])

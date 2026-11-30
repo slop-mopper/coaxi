@@ -165,8 +165,8 @@ def test_reference_matches_public_api() -> None:
 			assert eval(definition[1], namespace) == owner.__value__, name
 			continue
 		if "(" not in declaration:
-			assert kind == "class" and name == "Payload"
-			continue  # A structural protocol has no public constructor.
+			assert kind == "class" and name in ("Payload", "AxiLiteResponse")
+			continue  # Protocols and enumeration members are documented without constructors.
 		signature_text = declaration[declaration.index("(") :]
 		documented = _documented_signature(signature_text, namespace)
 		parameters = documented.parameters
@@ -203,10 +203,12 @@ def test_reference_matches_public_api() -> None:
 		owner = getattr(coaxi, name)
 		if not inspect.isclass(owner) or issubclass(owner, Exception):
 			continue
+		# Enum.__dir__ omits instance methods defined on the class.
 		public_methods = {
 			member
-			for member, value in inspect.getmembers(owner)
-			if not member.startswith("_") and (inspect.isfunction(value) or inspect.ismethod(value))
+			for member in set(dir(owner)) | vars(owner).keys()
+			if not member.startswith("_")
+			and (inspect.isfunction(value := getattr(owner, member)) or inspect.ismethod(value))
 		}
 		assert methods.get(name, set()) == public_methods, name
 
@@ -335,6 +337,7 @@ def test_guide_python_syntax_and_tested_examples() -> None:
 		"interleaved": ("interleaved", "interleaved", 7),
 		"no-ready": ("no_ready", "no_ready", 7),
 		"reset-recovery": ("reset_recovery", "reset_recovery", 7),
+		"lite-registers": ("lite_registers", "lite_registers", 7),
 	}
 	for page, (module, suite, first_line) in examples.items():
 		text = (docs / "examples" / f"{page}.md").read_text(encoding="utf-8")

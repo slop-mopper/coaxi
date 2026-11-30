@@ -1,6 +1,6 @@
 # coaxi
 
-AXI4-Stream helpers for cocotb testbenches, targeting Python 3.13 and later.
+AXI4-Stream and AXI4-Lite helpers for cocotb testbenches, targeting Python 3.13 and later.
 The distribution and import package are named `coaxi`.
 
 ```console
@@ -37,7 +37,10 @@ and framing logic.
 with VHDL-width arithmetic, explicit integer conversion, and cocotb `LogicArray`
 interoperation. See [Numeric values](https://slop-mopper.github.io/coaxi/numeric.html).
 
-AXI4 memory-mapped, AXI4-Lite, and AXI5-Stream extensions are not implemented.
+The [AXI4-Lite master](https://slop-mopper.github.io/coaxi/axi-lite.html) supports
+32- and 64-bit register reads and writes, byte masks, and independent stalls on
+each channel. Full AXI4 memory-mapped, AXI4-Lite target emulation, and
+AXI5-Stream extensions are outside the current scope.
 Tests cover Python 3.13.5, cocotb 2.1.0, and NVC 1.21.1 on Linux.
 
 Await `initialise()` before traffic and for explicit recovery from faults or

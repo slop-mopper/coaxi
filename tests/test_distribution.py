@@ -43,6 +43,7 @@ def check_distribution(dist: Path, tmp_path: Path) -> None:
 		"_payload.py",
 		"_sideband.py",
 		"_stream.py",
+		"_lite.py",
 		"py.typed",
 	}
 	wheel_path, source_path = distribution_paths(dist, version)
@@ -107,6 +108,7 @@ def check_distribution(dist: Path, tmp_path: Path) -> None:
 			"tests/numeric_cases.py",
 			"tests/hdl/numeric_dut.vhd",
 			"tests/stream_cases.py",
+			"tests/lite_cases.py",
 			"tests/full_rate_cases.py",
 			"tests/frame_cases.py",
 			"tests/handle_cases.py",

@@ -15,6 +15,10 @@ source
 sink
 transfer
 sidebands
+lite-bus
+lite-master
+lite-response
+lite-read-result
 handle-payload
 payload
 types

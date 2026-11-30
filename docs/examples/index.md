@@ -14,5 +14,6 @@ backpressure
 interleaved
 no-ready
 reset-recovery
+lite-registers
 arithmetic
 ```

@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: CC0-1.0
 # This file was created by an AI model: openai/gpt-6.1-sol
 
-"""coaxi: AXI-Stream helpers with independent signal binding and structured payloads."""
+"""coaxi: AXI4-Stream and AXI4-Lite helpers for cocotb testbenches."""
 
 from ._binding import AxiStreamBus, Signal, SignalBindingError
 from ._numeric import NumericStdWarning, Signed, Unsigned
@@ -17,7 +17,13 @@ from ._stream import (
 	TransferReset,
 )
 
+from ._lite import AxiLiteBus, AxiLiteMaster, AxiLiteReadResult, AxiLiteResponse
+
 __all__ = [
+	"AxiLiteBus",
+	"AxiLiteMaster",
+	"AxiLiteReadResult",
+	"AxiLiteResponse",
 	"AxiStreamBus",
 	"AxiStreamSidebands",
 	"AxiStreamSink",

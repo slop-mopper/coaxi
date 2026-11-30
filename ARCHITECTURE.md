@@ -9,10 +9,40 @@ former `cocotbext.axi` namespace.
 
 The initial AXI-Stream implementation supports individual transfers and complete
 frames, all AXI4-Stream transfer sidebands, and interleaved packet assembly.
-The agreed target is AXI4-Stream only, excluding AXI5-Stream wake-up/parity.
-Data/ready omissions and continuous queued capture without ready are supported.
+It supports data/ready omissions and continuous queued capture without ready.
 Optional reset-pin monitoring supports active-low and active-high interfaces.
-AXI4 memory-mapped and AXI4-Lite are not implemented.
+AXI4-Lite master transactions use a separate engine. Full AXI4 memory-mapped,
+AXI4-Lite target emulation, and AXI5-Stream extensions are outside the scope.
+
+## AXI4-Lite master
+
+`_lite.py` binds the five channels using the name and handle resolution
+helpers from `_binding.py`. The non-driving bus checks control, vector, and
+byte-lane widths and detects handle aliases. `awprot` and `arprot` are
+selected independently. The master validates aligned byte addresses and
+unsigned data, strobe, and protection values before offering traffic.
+
+One private worker per active direction drives on falling edges and samples
+rising edges before HDL updates. The caller waits for completion, not each
+clock edge. `aw` and `w` have separate offer and acceptance state; `bready`
+can assert once both are accepted. The read worker has separate `ar` and `r`
+state. Workers return the response after falling-edge cleanup. Reads also
+return an independent logic snapshot. One pause sampler advances all configured
+channels in `ReadOnly` for the next falling edge, including while idle.
+
+A reset watcher cancels workers, wakes their callers, and clears owned
+outputs without requiring a clock edge. Each worker also checks the pin and
+its request identity after edge waits. Release follows the Stream release
+gate. After cancellation of an offered request, its worker continues to drain
+that direction, and the cancellation fault requires explicit initialisation.
+If a protocol fault prevents draining, the master marks the direction unsafe
+until a monitored assertion or an explicit caller confirmation of peer
+reset. Local teardown rejects live or unsafe traffic. The opposite direction
+can continue when only one direction has faulted.
+
+An independent VHDL register target records channel handshakes and holds
+responses under backpressure. Tests run with 32- and 64-bit data and both
+cocotb write modes.
 
 ## Numeric values
 
