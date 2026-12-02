@@ -18,16 +18,19 @@ AXI4-Lite target emulation, and AXI5-Stream extensions are outside the scope.
 
 `_lite.py` binds the five channels using the name and handle resolution
 helpers from `_binding.py`. The non-driving bus checks control, vector, and
-byte-lane widths and detects handle aliases. `awprot` and `arprot` are
-selected independently. The master validates aligned byte addresses and
-unsigned data, strobe, and protection values before offering traffic.
+byte-lane widths and detects handle aliases. `awprot`, `arprot`, `wstrb`,
+`bresp`, and `rresp` can be omitted independently. The master validates
+aligned byte addresses and unsigned data, strobe, and protection values
+before offering traffic. Word alignment and mask width follow the data
+width. Without `wstrb`, the master accepts only full-word writes.
 
 One private worker per active direction drives on falling edges and samples
 rising edges before HDL updates. The caller waits for completion, not each
 clock edge. `aw` and `w` have separate offer and acceptance state; `bready`
 can assert once both are accepted. The read worker has separate `ar` and `r`
-state. Workers return the response after falling-edge cleanup. Reads also
-return an independent logic snapshot. One pause sampler advances all configured
+state. Workers return the response after falling-edge cleanup. An omitted
+response code produces `OKAY` after the usual handshake. Reads also return
+an independent logic snapshot. One pause sampler advances all configured
 channels in `ReadOnly` for the next falling edge, including while idle.
 
 A reset watcher cancels workers, wakes their callers, and clears owned

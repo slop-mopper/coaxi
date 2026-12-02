@@ -23,7 +23,8 @@ from ._stream import EndpointStateError, ProtocolValueError, TransferReset, _bit
 _log = logging.getLogger("coaxi.lite")
 _LOW, _HIGH = Logic(0), Logic(1)
 _CONTROLS = ("awvalid", "awready", "wvalid", "wready", "bvalid", "bready", "arvalid", "arready", "rvalid", "rready")
-_VECTORS = ("awaddr", "wdata", "wstrb", "bresp", "araddr", "rdata", "rresp")
+_DATA_VECTORS = ("wdata", "rdata")
+_OPTIONAL_VECTORS = ("wstrb", "bresp", "rresp", "awprot", "arprot")
 _OUTPUTS = (
 	"awaddr",
 	"awprot",
@@ -44,23 +45,23 @@ type _Direction = Literal["read", "write"]
 
 @dataclass(frozen=True, kw_only=True)
 class AxiLiteBus:
-	"""Hold the handles of a full 32- or 64-bit AXI4-Lite interface."""
+	"""Hold the handles of a 32- or 64-bit AXI4-Lite interface."""
 
 	awaddr: _Control
 	awvalid: _Control
 	awready: _Control
 	wdata: LogicArrayObject
-	wstrb: LogicArrayObject
+	wstrb: LogicArrayObject | None = None
 	wvalid: _Control
 	wready: _Control
-	bresp: LogicArrayObject
+	bresp: LogicArrayObject | None = None
 	bvalid: _Control
 	bready: _Control
 	araddr: _Control
 	arvalid: _Control
 	arready: _Control
 	rdata: LogicArrayObject
-	rresp: LogicArrayObject
+	rresp: LogicArrayObject | None = None
 	rvalid: _Control
 	rready: _Control
 	awprot: LogicArrayObject | None = None
@@ -72,9 +73,9 @@ class AxiLiteBus:
 			_control(getattr(self, role), role)
 		for role in ("awaddr", "araddr"):
 			_logic(getattr(self, role), role)
-		for role in ("wdata", "wstrb", "bresp", "rdata", "rresp", "awprot", "arprot"):
+		for role in (*_DATA_VECTORS, *_OPTIONAL_VECTORS):
 			handle = getattr(self, role)
-			if handle is None and role in ("awprot", "arprot"):
+			if handle is None and role in _OPTIONAL_VECTORS:
 				continue
 			if not isinstance(handle, LogicArrayObject):
 				raise SignalBindingError(f"{role}: expected a logic vector")
@@ -99,7 +100,7 @@ class AxiLiteBus:
 			seen.add(handle._path)
 
 	def _handles(self) -> Iterator[tuple[str, _Control]]:
-		for role in (*_CONTROLS, *_VECTORS, "awprot", "arprot"):
+		for role in (*_CONTROLS, "awaddr", "araddr", *_DATA_VECTORS, *_OPTIONAL_VECTORS):
 			if (handle := getattr(self, role)) is not None:
 				yield role, handle
 
@@ -113,23 +114,27 @@ class AxiLiteBus:
 		awvalid: Signal | None = None,
 		awready: Signal | None = None,
 		wdata: Signal | None = None,
-		wstrb: Signal | None = None,
+		wstrb: bool | Signal | None = None,
 		wvalid: Signal | None = None,
 		wready: Signal | None = None,
-		bresp: Signal | None = None,
+		bresp: bool | Signal | None = None,
 		bvalid: Signal | None = None,
 		bready: Signal | None = None,
 		araddr: Signal | None = None,
 		arvalid: Signal | None = None,
 		arready: Signal | None = None,
 		rdata: Signal | None = None,
-		rresp: Signal | None = None,
+		rresp: bool | Signal | None = None,
 		rvalid: Signal | None = None,
 		rready: Signal | None = None,
 		awprot: bool | Signal = False,
 		arprot: bool | Signal = False,
 	) -> Self:
-		"""Resolve each role by generated name, an explicit name, or a handle."""
+		"""Resolve each role by generated name, an explicit name, or a handle.
+
+		Pass `False` to omit `wstrb`, `bresp`, or `rresp` independently.
+		`None` or `True` resolves the generated name for those roles.
+		"""
 		stem = f"{prefix}_" if prefix else ""
 
 		def signal(role: str, override: Signal | None) -> _Control:
@@ -141,7 +146,7 @@ class AxiLiteBus:
 				raise SignalBindingError(f"{role}: {handle._path} must be a logic vector")
 			return handle
 
-		def protection(role: str, selection: bool | Signal) -> LogicArrayObject | None:
+		def optional_vector(role: str, selection: bool | Signal | None) -> LogicArrayObject | None:
 			return None if selection is False else vector(role, None if selection is True else selection)
 
 		return cls(
@@ -149,21 +154,21 @@ class AxiLiteBus:
 			awvalid=signal("awvalid", awvalid),
 			awready=signal("awready", awready),
 			wdata=vector("wdata", wdata),
-			wstrb=vector("wstrb", wstrb),
+			wstrb=optional_vector("wstrb", wstrb),
 			wvalid=signal("wvalid", wvalid),
 			wready=signal("wready", wready),
-			bresp=vector("bresp", bresp),
+			bresp=optional_vector("bresp", bresp),
 			bvalid=signal("bvalid", bvalid),
 			bready=signal("bready", bready),
 			araddr=signal("araddr", araddr),
 			arvalid=signal("arvalid", arvalid),
 			arready=signal("arready", arready),
 			rdata=vector("rdata", rdata),
-			rresp=vector("rresp", rresp),
+			rresp=optional_vector("rresp", rresp),
 			rvalid=signal("rvalid", rvalid),
 			rready=signal("rready", rready),
-			awprot=protection("awprot", awprot),
-			arprot=protection("arprot", arprot),
+			awprot=optional_vector("awprot", awprot),
+			arprot=optional_vector("arprot", arprot),
 			_entity=entity,
 		)
 
@@ -203,15 +208,16 @@ def _checked_int(value: int, width: int, role: str) -> int:
 	return value
 
 
-def _response_bits(bits: str, handle: LogicArrayObject, role: str) -> AxiLiteResponse:
+def _response_bits(bits: str | None, handle: LogicArrayObject | None, role: str) -> AxiLiteResponse:
 	match bits:
-		case "00":
+		case None | "00":
 			return AxiLiteResponse.OKAY
 		case "10":
 			return AxiLiteResponse.SLVERR
 		case "11":
 			return AxiLiteResponse.DECERR
 		case _:
+			assert handle is not None
 			raise ProtocolValueError(f"{role} ({handle._path}): invalid AXI4-Lite response {bits}")
 
 
@@ -543,7 +549,7 @@ class AxiLiteMaster:
 	def _address(self, address: int, handle: _Control) -> str:
 		width = _width(handle)
 		_checked_int(address, width, "address")
-		if address % len(self._bus.wstrb):
+		if address % (len(self._bus.wdata) // 8):
 			raise ValueError("address must be aligned to the AXI4-Lite data word")
 		return f"{address:0{width}b}"
 
@@ -555,12 +561,18 @@ class AxiLiteMaster:
 		return f"{prot:03b}"
 
 	async def write(self, address: int, data: int, *, strobe: int | None = None, prot: int = 0) -> AxiLiteResponse:
-		"""Write one aligned word, with an optional `WSTRB` mask."""
+		"""Write one aligned word and return `OKAY` if `bresp` is omitted.
+
+		Without `wstrb`, the mask must enable every byte lane.
+		"""
 		width = len(self._bus.wdata)
-		lanes = len(self._bus.wstrb)
+		lanes = width // 8
+		full_mask = (1 << lanes) - 1
 		if strobe is None:
-			strobe = (1 << lanes) - 1
+			strobe = full_mask
 		_checked_int(strobe, lanes, "strobe")
+		if self._bus.wstrb is None and strobe != full_mask:
+			raise ValueError("strobe must enable every byte lane without a bound wstrb signal")
 		_checked_int(data, width, "data")
 		request = _Request(
 			self._address(address, self._bus.awaddr),
@@ -571,7 +583,7 @@ class AxiLiteMaster:
 		return cast(AxiLiteResponse, await self._submit("write", request))
 
 	async def read(self, address: int, *, prot: int = 0) -> AxiLiteReadResult:
-		"""Read one aligned word and return its logic snapshot and `RRESP`."""
+		"""Read one aligned word, with response `OKAY` if `rresp` is omitted."""
 		request = _Request(self._address(address, self._bus.araddr), self._protection(prot, self._bus.arprot))
 		return cast(AxiLiteReadResult, await self._submit("read", request))
 
@@ -659,7 +671,8 @@ class AxiLiteMaster:
 			if not w_offered and not self._paused("w"):
 				request.offered = w_offered = w_live = True
 				_drive(bus.wdata, request.data)
-				_drive(bus.wstrb, request.strobe)
+				if bus.wstrb is not None:
+					_drive(bus.wstrb, request.strobe)
 				bus.wvalid.set(_HIGH)
 			allow = aw_done and w_done and not self._paused("b")
 			if ready != allow:
@@ -673,7 +686,7 @@ class AxiLiteMaster:
 			if w_live:
 				w_done = _bit(bus.wready, "wready")
 			if ready and _bit(bus.bvalid, "bvalid"):
-				response = str(bus.bresp.get())
+				response = None if bus.bresp is None else str(bus.bresp.get())
 				await fall
 				if not self._owns("write", request):
 					return None
@@ -708,7 +721,8 @@ class AxiLiteMaster:
 			if live:
 				accepted = _bit(bus.arready, "arready")
 			if ready and _bit(bus.rvalid, "rvalid"):
-				data, response = bus.rdata.get(), str(bus.rresp.get())
+				data = bus.rdata.get()
+				response = None if bus.rresp is None else str(bus.rresp.get())
 				await fall
 				if not self._owns("read", request):
 					return None

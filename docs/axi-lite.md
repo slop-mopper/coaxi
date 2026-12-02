@@ -3,7 +3,7 @@
 ```{py:currentmodule} coaxi
 ```
 
-Use {py:class}`AxiLiteMaster` to test a DUT with a full AXI4-Lite target
+Use {py:class}`AxiLiteMaster` to test a DUT with an AXI4-Lite target
 interface. It issues single-word transactions on 32- or 64-bit data buses.
 Bind the five channels with {py:class}`AxiLiteBus`. `awprot` and `arprot`
 are optional and selected independently:
@@ -29,6 +29,18 @@ On either data width, the mask above enables the byte at `0x11`. The `address`
 remains aligned to the word. `read()` returns the whole word. It preserves
 meta-values; check the response and use `to_unsigned()` when you expect
 resolved bits.
+
+For a DUT without the write mask or response code pins, omit each missing
+signal independently:
+
+```python
+bus = AxiLiteBus.bind(dut, prefix="s_axi", wstrb=False, bresp=False, rresp=False)
+```
+
+Without `wstrb`, use full-word writes. With no `bresp` or `rresp`, the
+corresponding operation reports `AxiLiteResponse.OKAY` once the response
+handshakes. The `bvalid`/`bready` and `rvalid`/`rready` signals are still
+required.
 
 The write address and data can handshake in either order. For example,
 `master.set_pause_generator("aw", [True])` delays the address while allowing

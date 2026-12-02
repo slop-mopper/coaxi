@@ -8,7 +8,7 @@ and identical handle aliases without driving signals. Bits of vectors use
 their positional significance regardless of HDL index direction. Use
 `bind()` for name lookup or pass handles directly.
 
-```{py:class} AxiLiteBus(*, awaddr: LogicObject | LogicArrayObject, awvalid: LogicObject | LogicArrayObject, awready: LogicObject | LogicArrayObject, wdata: LogicArrayObject, wstrb: LogicArrayObject, wvalid: LogicObject | LogicArrayObject, wready: LogicObject | LogicArrayObject, bresp: LogicArrayObject, bvalid: LogicObject | LogicArrayObject, bready: LogicObject | LogicArrayObject, araddr: LogicObject | LogicArrayObject, arvalid: LogicObject | LogicArrayObject, arready: LogicObject | LogicArrayObject, rdata: LogicArrayObject, rresp: LogicArrayObject, rvalid: LogicObject | LogicArrayObject, rready: LogicObject | LogicArrayObject, awprot: LogicArrayObject | None = None, arprot: LogicArrayObject | None = None, _entity: HierarchyObject | None = None) -> None
+```{py:class} AxiLiteBus(*, awaddr: LogicObject | LogicArrayObject, awvalid: LogicObject | LogicArrayObject, awready: LogicObject | LogicArrayObject, wdata: LogicArrayObject, wstrb: LogicArrayObject | None = None, wvalid: LogicObject | LogicArrayObject, wready: LogicObject | LogicArrayObject, bresp: LogicArrayObject | None = None, bvalid: LogicObject | LogicArrayObject, bready: LogicObject | LogicArrayObject, araddr: LogicObject | LogicArrayObject, arvalid: LogicObject | LogicArrayObject, arready: LogicObject | LogicArrayObject, rdata: LogicArrayObject, rresp: LogicArrayObject | None = None, rvalid: LogicObject | LogicArrayObject, rready: LogicObject | LogicArrayObject, awprot: LogicArrayObject | None = None, arprot: LogicArrayObject | None = None, _entity: HierarchyObject | None = None) -> None
 
 :Parameters:
   - `awaddr: LogicObject | LogicArrayObject`
@@ -27,9 +27,9 @@ their positional significance regardless of HDL index direction. Use
 
     Write data, 32 or 64 bits.
 
-  - `wstrb: LogicArrayObject`
+  - `wstrb: LogicArrayObject | None`
 
-    Write mask, one bit per byte of `wdata`.
+    Write mask, one bit per byte of `wdata`. Default `None` omits it.
 
   - `wvalid: LogicObject | LogicArrayObject`
 
@@ -39,9 +39,9 @@ their positional significance regardless of HDL index direction. Use
 
     One-bit write data acceptance.
 
-  - `bresp: LogicArrayObject`
+  - `bresp: LogicArrayObject | None`
 
-    Two-bit write status.
+    Two-bit write status. Default `None` omits it.
 
   - `bvalid: LogicObject | LogicArrayObject`
 
@@ -67,9 +67,9 @@ their positional significance regardless of HDL index direction. Use
 
     Read data, with the same width as `wdata`.
 
-  - `rresp: LogicArrayObject`
+  - `rresp: LogicArrayObject | None`
 
-    Two-bit read status.
+    Two-bit read status. Default `None` omits it.
 
   - `rvalid: LogicObject | LogicArrayObject`
 
@@ -99,7 +99,7 @@ Public attributes have the same names and types as their handle parameters.
 
 ## bind
 
-```{py:method} AxiLiteBus.bind(entity: HierarchyObject | None = None, *, prefix: str = "", awaddr: Signal | None = None, awvalid: Signal | None = None, awready: Signal | None = None, wdata: Signal | None = None, wstrb: Signal | None = None, wvalid: Signal | None = None, wready: Signal | None = None, bresp: Signal | None = None, bvalid: Signal | None = None, bready: Signal | None = None, araddr: Signal | None = None, arvalid: Signal | None = None, arready: Signal | None = None, rdata: Signal | None = None, rresp: Signal | None = None, rvalid: Signal | None = None, rready: Signal | None = None, awprot: bool | Signal = False, arprot: bool | Signal = False) -> Self
+```{py:method} AxiLiteBus.bind(entity: HierarchyObject | None = None, *, prefix: str = "", awaddr: Signal | None = None, awvalid: Signal | None = None, awready: Signal | None = None, wdata: Signal | None = None, wstrb: bool | Signal | None = None, wvalid: Signal | None = None, wready: Signal | None = None, bresp: bool | Signal | None = None, bvalid: Signal | None = None, bready: Signal | None = None, araddr: Signal | None = None, arvalid: Signal | None = None, arready: Signal | None = None, rdata: Signal | None = None, rresp: bool | Signal | None = None, rvalid: Signal | None = None, rready: Signal | None = None, awprot: bool | Signal = False, arprot: bool | Signal = False) -> Self
 :classmethod:
 
 :Parameters:
@@ -128,9 +128,10 @@ Public attributes have the same names and types as their handle parameters.
 
     Write data name or handle. Default `None` selects the generated name.
 
-  - `wstrb: Signal | None`
+  - `wstrb: bool | Signal | None`
 
-    Write mask name or handle. Default `None` selects the generated name.
+    Write mask selection. Default `None` or `True` selects the generated name.
+    `False` omits it; a name or handle overrides it.
 
   - `wvalid: Signal | None`
 
@@ -140,9 +141,10 @@ Public attributes have the same names and types as their handle parameters.
 
     Write data acceptance name or handle. Default `None` selects the generated name.
 
-  - `bresp: Signal | None`
+  - `bresp: bool | Signal | None`
 
-    Write status name or handle. Default `None` selects the generated name.
+    Write status selection. Default `None` or `True` selects the generated name.
+    `False` omits it; a name or handle overrides it.
 
   - `bvalid: Signal | None`
 
@@ -168,9 +170,10 @@ Public attributes have the same names and types as their handle parameters.
 
     Read data name or handle. Default `None` selects the generated name.
 
-  - `rresp: Signal | None`
+  - `rresp: bool | Signal | None`
 
-    Read status name or handle. Default `None` selects the generated name.
+    Read status selection. Default `None` or `True` selects the generated name.
+    `False` omits it; a name or handle overrides it.
 
   - `rvalid: Signal | None`
 
@@ -191,7 +194,7 @@ Public attributes have the same names and types as their handle parameters.
     the generated name, and a name or handle overrides it.
 
 :returns: The checked bus.
-:raises SignalBindingError: A required signal cannot be resolved or fails the bus checks.
+:raises SignalBindingError: A selected signal cannot be resolved or fails the bus checks.
 ```
 
 Names supplied by the caller are used as given.

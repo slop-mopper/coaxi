@@ -16,7 +16,8 @@ of the signal and of snapshots from other reads.
 
   - `response: AxiLiteResponse`
 
-    Status sampled from `rresp`. Use `response.is_ok()` to check success.
+    Status sampled from `rresp`, or `AxiLiteResponse.OKAY` if `rresp` is
+    omitted. Use `response.is_ok()` to check success.
 
 :returns: `None`.
 ```

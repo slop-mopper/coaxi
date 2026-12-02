@@ -51,14 +51,16 @@ and completes at the falling edge after the response handshake.
   - `strobe: int | None`
 
     `WSTRB` mask, one bit per byte. Bit zero enables the least significant
-    byte. Default `None` enables every lane. Zero still sends a write.
+    byte. Default `None` enables every lane. Without `wstrb`, only a mask
+    enabling all lanes is accepted. With `wstrb`, zero still sends a write.
 
   - `prot: int`
 
     `AWPROT` bit pattern, `0` through `7`. Default `0`; any other value
     requires a bound `awprot`.
 
-:returns: Response sampled from `bresp`.
+:returns: Response sampled from `bresp`, or `AxiLiteResponse.OKAY` after the response handshake if `bresp` is omitted.
+:raises ValueError: An argument is out of range, `address` is unaligned, or the mask disables a byte without `wstrb`.
 ```
 
 ```{py:method} AxiLiteMaster.read(address: int, *, prot: int = 0) -> AxiLiteReadResult
@@ -74,7 +76,7 @@ and completes at the falling edge after the response handshake.
     `ARPROT` bit pattern, `0` through `7`. Default `0`; any other value
     requires a bound `arprot`.
 
-:returns: The sampled word and `rresp`, including on a device error.
+:returns: The sampled word and response, including on a device error. If `rresp` is omitted, the response is `AxiLiteResponse.OKAY`.
 ```
 
 Transaction arguments are validated before the master drives a request.

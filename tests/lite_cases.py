@@ -46,13 +46,14 @@ async def _tick(dut: HierarchyObject, count: int = 1) -> None:
 
 
 async def _start(
-	dut: HierarchyObject, *, monitor: bool = True, prot: bool = True
+	dut: HierarchyObject, *, monitor: bool = True, prot: bool = True, bus: AxiLiteBus | None = None
 ) -> tuple[AxiLiteBus, AxiLiteMaster, Task[None]]:
 	dut.aresetn.value = 0
 	dut.allow_aw.value = dut.allow_w.value = dut.allow_ar.value = 1
 	dut.forced_response.value = "00"
 	await Timer(1, unit="ns")
-	bus = _bus(dut, prot=prot)
+	if bus is None:
+		bus = _bus(dut, prot=prot)
 	master = AxiLiteMaster(bus, "aclk", reset="aresetn" if monitor else None)
 	clock = cocotb.start_soon(Clock(dut.aclk, 10, unit="ns").start(start_high=False))
 	await master.initialise()
@@ -66,6 +67,7 @@ async def _start(
 @cocotb.test(timeout_time=4000, timeout_unit="ns")
 async def binding_and_values(dut: HierarchyObject) -> None:
 	bus, master, _ = await _start(dut)
+	assert bus.wstrb is not None and bus.bresp is not None and bus.rresp is not None
 	assert bus.rresp is _bus(dut).rresp
 	assert (
 		AxiLiteBus.bind(
@@ -95,6 +97,10 @@ async def binding_and_values(dut: HierarchyObject) -> None:
 		replace(bus, araddr=bus.awaddr)
 	with pytest.raises(SignalBindingError, match="wstrb"):
 		replace(bus, wstrb=bus.bresp)
+	with pytest.raises(SignalBindingError, match="bresp"):
+		replace(bus, bresp=bus.wstrb)
+	with pytest.raises(SignalBindingError, match="rresp.*aliases"):
+		replace(bus, rresp=bus.bresp)
 	with pytest.raises(SignalBindingError, match="awprot"):
 		replace(bus, awprot=bus.rresp)
 	with pytest.raises(SignalBindingError, match="clock"):
@@ -131,6 +137,59 @@ async def binding_and_values(dut: HierarchyObject) -> None:
 	assert to_unsigned(result.data) == high_byte | 0x34
 	assert int(dut.b_count.value) == int(dut.w_count.value) == int(dut.aw_count.value) == 5
 	await master.close()
+	with pytest.raises(SignalBindingError, match="rresp"):
+		AxiLiteBus.bind(dut, prefix="s_axi")
+
+
+@cocotb.test(timeout_time=4000, timeout_unit="ns")
+@cocotb.parametrize(wstrb=[False, True], bresp=[False, True], rresp=[False, True])
+async def optional_signals(dut: HierarchyObject, wstrb: bool, bresp: bool, rresp: bool) -> None:
+	bus = AxiLiteBus.bind(dut, prefix="s_axi", wstrb=wstrb, bresp=bresp, rresp="\\read-status!\\" if rresp else False)
+	assert bus.wstrb is (dut.s_axi_wstrb if wstrb else None)
+	assert bus.bresp is (dut.s_axi_bresp if bresp else None)
+	assert bus.rresp is (dut["\\read-status!\\"] if rresp else None)
+	dut.s_axi_wstrb.value = 1
+	_, master, _ = await _start(dut, bus=bus)
+	full_mask = (1 << (len(bus.wdata) // 8)) - 1
+	if not wstrb:
+		assert int(dut.s_axi_wstrb.value) == 1  # Initialisation did not clear the unbound pin.
+		for mask in (0, 1):
+			with pytest.raises(ValueError, match="strobe.*wstrb"):
+				await master.write(0x10, 0, strobe=mask)
+		dut.s_axi_wstrb.value = full_mask  # Model a target that always writes the whole word.
+	for address in (0x11, 0x10 + len(bus.wdata) // 16):
+		with pytest.raises(ValueError, match="aligned"):
+			await master.write(address, 0)
+		with pytest.raises(ValueError, match="aligned"):
+			await master.read(address)
+	assert int(dut.aw_count.value) == int(dut.w_count.value) == int(dut.ar_count.value) == 0
+
+	dut.forced_response.value = "10"
+	master.set_pause_generator("b", [True])
+	master.set_pause_generator("r", [True])
+	await _tick(dut)
+	writing = cocotb.start_soon(master.write(0x10, 0x1234))
+	await _tick(dut, 5)
+	assert str(bus.bvalid.get()) == "1" and str(bus.bready.get()) == "0"
+	assert int(dut.b_count.value) == 0 and not writing.done()
+	master.set_pause_generator("b")
+	expected_write = AxiLiteResponse.SLVERR if bresp else AxiLiteResponse.OKAY
+	assert await writing is expected_write
+	assert int(dut.b_count.value) == 1
+
+	reading = cocotb.start_soon(master.read(0x10))
+	await _tick(dut, 5)
+	assert str(bus.rvalid.get()) == "1" and str(bus.rready.get()) == "0"
+	assert int(dut.r_count.value) == 0 and not reading.done()
+	master.set_pause_generator("r")
+	result = await reading
+	assert result.response is (AxiLiteResponse.SLVERR if rresp else AxiLiteResponse.OKAY)
+	assert to_unsigned(result.data) == 0x1234 and int(dut.r_count.value) == 1
+	assert await master.write(0x10, 0x5678, strobe=full_mask) is expected_write
+	assert to_unsigned((await master.read(0x10)).data) == 0x5678
+	await master.close()
+	await Timer(1, unit="ns")
+	assert int(dut.s_axi_wstrb.value) == (0 if wstrb else full_mask)
 
 
 @cocotb.test(timeout_time=4000, timeout_unit="ns")
@@ -186,7 +245,7 @@ async def stable_offers(dut: HierarchyObject) -> None:
 	writing = cocotb.start_soon(master.write(0x10, 0xAB, strobe=5, prot=6))
 	reading = cocotb.start_soon(master.read(0x20, prot=4))
 	await _tick(dut, 3)
-	assert bus.awprot is not None and bus.arprot is not None
+	assert bus.awprot is not None and bus.arprot is not None and bus.wstrb is not None
 	handles = (
 		bus.awaddr,
 		bus.awprot,
