@@ -19,10 +19,12 @@ AXI4-Lite target emulation, and AXI5-Stream extensions are outside the scope.
 `_lite.py` binds the five channels using the name and handle resolution
 helpers from `_binding.py`. The non-driving bus checks control, vector, and
 byte-lane widths and detects handle aliases. `awprot`, `arprot`, `wstrb`,
-`bresp`, and `rresp` can be omitted independently. The master validates
-aligned byte addresses and unsigned data, strobe, and protection values
-before offering traffic. Word alignment and mask width follow the data
-width. Without `wstrb`, the master accepts only full-word writes.
+`bresp`, and `rresp` can be omitted independently. The master checks that
+integer arguments fit their signals as unsigned values and that integer
+addresses are word-aligned. `LogicArray` addresses and write data must match
+their signal width. The master copies their bits before starting the worker
+and drives them without numeric conversion or address alignment checks.
+Without `wstrb`, the master accepts only full-word writes.
 
 One private worker per active direction drives on falling edges and samples
 rising edges before HDL updates. The caller waits for completion, not each

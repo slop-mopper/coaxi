@@ -14,6 +14,7 @@ import pytest
 from cocotb.clock import Clock
 from cocotb.handle import HierarchyObject
 from cocotb.task import Task
+from cocotb.types import LogicArray, Range
 from cocotb.triggers import FallingEdge, RisingEdge, Timer, current_gpi_trigger
 
 from coaxi import (
@@ -139,6 +140,49 @@ async def binding_and_values(dut: HierarchyObject) -> None:
 	await master.close()
 	with pytest.raises(SignalBindingError, match="rresp"):
 		AxiLiteBus.bind(dut, prefix="s_axi")
+
+
+@cocotb.test(timeout_time=4000, timeout_unit="ns")
+async def logic_array_arguments(dut: HierarchyObject) -> None:
+	bus, master, _ = await _start(dut)
+	write_width, read_width = len(dut.s_axi_awaddr), len(dut.s_axi_araddr)
+	data_width = len(bus.wdata)
+	for address in (-1, 1 << write_width, LogicArray("0" * (write_width - 1)), LogicArray("0" * (write_width + 1))):
+		with pytest.raises(ValueError, match="address"):
+			await master.write(address, 0)
+	for address in (-1, 1 << read_width, LogicArray("0" * (read_width - 1)), LogicArray("0" * (read_width + 1))):
+		with pytest.raises(ValueError, match="address"):
+			await master.read(address)
+	for data in (-1, 1 << data_width, LogicArray("0" * (data_width - 1)), LogicArray("0" * (data_width + 1))):
+		with pytest.raises(ValueError, match="data"):
+			await master.write(0x10, data)
+	with pytest.raises(ValueError, match="aligned"):
+		await master.write(0x11, 0)
+	assert int(dut.aw_count.value) == int(dut.ar_count.value) == int(dut.w_count.value) == 0
+
+	pattern = "UX01ZWLH-" + "0" * (data_width - 9)
+	data = LogicArray(pattern, Range(11, "downto", 12 - data_width))
+	address = LogicArray("00010000", Range(4, "to", 11))
+	master.set_pause_generator("w", [True])
+	await _tick(dut)
+	writing = cocotb.start_soon(master.write(address, data))
+	await _tick(dut, 3)
+	assert int(dut.aw_count.value) == 1 and int(dut.w_count.value) == 0
+	data[11] = "0"
+	master.set_pause_generator("w")
+	assert (await writing).is_ok()
+	result = await master.read(address)
+	assert result.response.is_ok()
+	assert str(result.data) == pattern
+
+	for bits in ("1UXZW-LH", "00010001"):
+		raw = LogicArray(bits)
+		assert await master.write(raw, 0) is AxiLiteResponse.DECERR
+		assert str(dut.address.value) == bits
+		assert (await master.read(raw)).response is AxiLiteResponse.DECERR
+		assert str(bus.araddr.get()) == bits
+	assert int(dut.aw_count.value) == int(dut.w_count.value) == int(dut.ar_count.value) == 3
+	await master.close()
 
 
 @cocotb.test(timeout_time=4000, timeout_unit="ns")

@@ -35,18 +35,21 @@ and completes at the falling edge after the response handshake.
 
 ## Transactions
 
-```{py:method} AxiLiteMaster.write(address: int, data: int, *, strobe: int | None = None, prot: int = 0) -> AxiLiteResponse
+```{py:method} AxiLiteMaster.write(address: int | LogicArray, data: int | LogicArray, *, strobe: int | None = None, prot: int = 0) -> AxiLiteResponse
 :async:
 
 :Parameters:
-  - `address: int`
+  - `address: int | LogicArray`
 
-    Byte address, aligned to the data word and within the width of `awaddr`.
+    An unsigned byte address that fits `awaddr` and is word-aligned, or
+    a `LogicArray` with the same width as `awaddr`. The array supplies the
+    bits in order, including meta-values, and bypasses the alignment check.
 
-  - `data: int`
+  - `data: int | LogicArray`
 
-    Unsigned bit pattern that fits in `wdata`. Place each byte in its
-    destination lane.
+    An unsigned value that fits `wdata`, or a `LogicArray` with the same
+    width as `wdata`. The array supplies the bits in order, including
+    meta-values. Place each byte in its destination lane.
 
   - `strobe: int | None`
 
@@ -60,16 +63,18 @@ and completes at the falling edge after the response handshake.
     requires a bound `awprot`.
 
 :returns: Response sampled from `bresp`, or `AxiLiteResponse.OKAY` after the response handshake if `bresp` is omitted.
-:raises ValueError: An argument is out of range, `address` is unaligned, or the mask disables a byte without `wstrb`.
+:raises ValueError: An integer is out of range, an integer address is unaligned, an array width differs from its signal, or the mask disables a byte without `wstrb`.
 ```
 
-```{py:method} AxiLiteMaster.read(address: int, *, prot: int = 0) -> AxiLiteReadResult
+```{py:method} AxiLiteMaster.read(address: int | LogicArray, *, prot: int = 0) -> AxiLiteReadResult
 :async:
 
 :Parameters:
-  - `address: int`
+  - `address: int | LogicArray`
 
-    Byte address, aligned to the data word and within the width of `araddr`.
+    An unsigned byte address that fits `araddr` and is word-aligned, or
+    a `LogicArray` with the same width as `araddr`. The array supplies the
+    bits in order, including meta-values, and bypasses the alignment check.
 
   - `prot: int`
 
@@ -77,6 +82,7 @@ and completes at the falling edge after the response handshake.
     requires a bound `arprot`.
 
 :returns: The sampled word and response, including on a device error. If `rresp` is omitted, the response is `AxiLiteResponse.OKAY`.
+:raises ValueError: An integer is out of range, an integer address is unaligned, or the array width differs from `araddr`.
 ```
 
 Transaction arguments are validated before the master drives a request.

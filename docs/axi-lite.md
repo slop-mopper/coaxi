@@ -30,6 +30,12 @@ remains aligned to the word. `read()` returns the whole word. It preserves
 meta-values; check the response and use `to_unsigned()` when you expect
 resolved bits.
 
+Integer addresses and write data must fit their signals as unsigned values.
+Use a signal-width `LogicArray` to drive a specific bit pattern, for example
+`LogicArray.from_signed(-1, 32)` to write an all-ones word to a 32-bit bus.
+For negative tests, use a `LogicArray` address to present unaligned or
+meta-valued bits to the DUT.
+
 For a DUT without the write mask or response code pins, omit each missing
 signal independently:
 

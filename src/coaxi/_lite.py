@@ -208,6 +208,17 @@ def _checked_int(value: int, width: int, role: str) -> int:
 	return value
 
 
+def _word_bits(value: int | LogicArray, width: int, role: str) -> str:
+	if isinstance(value, LogicArray):
+		if len(value) != width:
+			raise ValueError(f"{role}: expected a {width}-bit LogicArray, got {len(value)} bits")
+		return str(value)
+	if type(value) is not int:
+		raise TypeError(f"{role}: expected an integer or LogicArray")
+	_checked_int(value, width, role)
+	return f"{value:0{width}b}"
+
+
 def _response_bits(bits: str | None, handle: LogicArrayObject | None, role: str) -> AxiLiteResponse:
 	match bits:
 		case None | "00":
@@ -546,12 +557,11 @@ class AxiLiteMaster:
 				request.task.cancel()
 			request.done.set()
 
-	def _address(self, address: int, handle: _Control) -> str:
-		width = _width(handle)
-		_checked_int(address, width, "address")
-		if address % (len(self._bus.wdata) // 8):
+	def _address(self, address: int | LogicArray, handle: _Control) -> str:
+		bits = _word_bits(address, _width(handle), "address")
+		if type(address) is int and address % (len(self._bus.wdata) // 8):
 			raise ValueError("address must be aligned to the AXI4-Lite data word")
-		return f"{address:0{width}b}"
+		return bits
 
 	@staticmethod
 	def _protection(prot: int, handle: LogicArrayObject | None) -> str:
@@ -560,9 +570,13 @@ class AxiLiteMaster:
 			raise ValueError("non-zero prot requires a bound protection signal")
 		return f"{prot:03b}"
 
-	async def write(self, address: int, data: int, *, strobe: int | None = None, prot: int = 0) -> AxiLiteResponse:
-		"""Write one aligned word and return `OKAY` if `bresp` is omitted.
+	async def write(
+		self, address: int | LogicArray, data: int | LogicArray, *, strobe: int | None = None, prot: int = 0
+	) -> AxiLiteResponse:
+		"""Write one word and return `OKAY` if `bresp` is omitted.
 
+		Logic arrays supply the bits for `awaddr` and `wdata` at signal width.
+		Integers must fit unsigned, and integer addresses must be word-aligned.
 		Without `wstrb`, the mask must enable every byte lane.
 		"""
 		width = len(self._bus.wdata)
@@ -573,17 +587,21 @@ class AxiLiteMaster:
 		_checked_int(strobe, lanes, "strobe")
 		if self._bus.wstrb is None and strobe != full_mask:
 			raise ValueError("strobe must enable every byte lane without a bound wstrb signal")
-		_checked_int(data, width, "data")
+		data_bits = _word_bits(data, width, "data")
 		request = _Request(
 			self._address(address, self._bus.awaddr),
 			self._protection(prot, self._bus.awprot),
-			f"{data:0{width}b}",
+			data_bits,
 			f"{strobe:0{lanes}b}",
 		)
 		return cast(AxiLiteResponse, await self._submit("write", request))
 
-	async def read(self, address: int, *, prot: int = 0) -> AxiLiteReadResult:
-		"""Read one aligned word, with response `OKAY` if `rresp` is omitted."""
+	async def read(self, address: int | LogicArray, *, prot: int = 0) -> AxiLiteReadResult:
+		"""Read one word, with response `OKAY` if `rresp` is omitted.
+
+		A logic array supplies the bits for `araddr` at signal width.
+		An integer address must fit unsigned and be word-aligned.
+		"""
 		request = _Request(self._address(address, self._bus.araddr), self._protection(prot, self._bus.arprot))
 		return cast(AxiLiteReadResult, await self._submit("read", request))
 
